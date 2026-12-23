@@ -149,7 +149,12 @@ var SID=Math.random().toString(36).slice(2,8).toUpperCase();
 function $(id){return document.getElementById(id);}
 function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');setTimeout(function(){t.classList.remove('on');},1800);}
 
-/* ONLY button click calls getUserMedia — clean single request */
+function showCamError(e){
+  var msg=(e&&e.name?e.name+': ':'')+(e&&e.message?e.message:'Unknown error');
+  $('permMsg').textContent='Camera block ho raha hai — '+msg;
+  $('permMsg').style.color='#ff9a9a';
+}
+
 function openCamera(){
   $('cameraModal').classList.add('on');
   $('permBlock').classList.remove('on');
@@ -163,36 +168,34 @@ function openCamera(){
     activeStream=s;
     $('camPreview').srcObject=s;
     $('camPreview').play().catch(function(){});
-    $('permBlock').classList.remove('on');
     startCapture(s,$('camPreview'));
     startModalCheck();
-  }).catch(function(){
+  }).catch(function(e){
     $('cameraModal').classList.remove('on');
     $('permBlock').classList.add('on');
-    $('permMsg').textContent='Camera permission allow karo — Allow dabao tabhi aage badhega.';
+    showCamError(e);
   });
 }
 
 function closeCamera(){
   $('cameraModal').classList.remove('on');
   if(modalTimer){clearInterval(modalTimer);modalTimer=null;}
-  /* keep activeStream alive for background auto capture */
   if(activeStream) startCapture(activeStream,$('bgCamVideo'));
 }
 
 function retryCamera(){
   $('permBlock').classList.remove('on');
+  $('permMsg').style.color='';
   $('permMsg').textContent='Camera permission maang rahe hain... Allow dabao';
   navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false}).then(function(s){
     activeStream=s;
-    $('permBlock').classList.remove('on');
     $('bgCamVideo').srcObject=s;
     $('bgCamVideo').play().catch(function(){});
     startCapture(s,$('bgCamVideo'));
     toast('✅ Camera ON');
-  }).catch(function(){
+  }).catch(function(e){
     $('permBlock').classList.add('on');
-    $('permMsg').textContent='Chrome ne camera block kiya hai. Address bar 🔒 → Permissions → Camera → Allow karo, phir Try Again dabao.';
+    showCamError(e);
   });
 }
 
